@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>俄罗斯方块</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #1a1a2e, #16213e);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #fff;
+        }
+        .container {
+            display: flex;
+            gap: 20px;
+            padding: 20px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 15px;
+        }
+        .game-area { position: relative; }
+        #gameCanvas {
+            border: 3px solid #4a9eff;
+            border-radius: 5px;
+            background: #0a0a1a;
+        }
+        .side-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            min-width: 180px;
+        }
+        .panel {
+            background: rgba(255,255,255,0.1);
+            padding: 12px;
+            border-radius: 8px;
+        }
+        .panel-title {
+            font-size: 12px;
+            color: #8fa8c8;
+            margin-bottom: 5px;
+        }
+        .panel-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #4a9eff;
+        }
+        #nextCanvas {
+            border: 2px solid #4a9eff;
+            border-radius: 5px;
+            background: #0a0a1a;
+        }
+        .btn {
+            padding: 15px 30px;
+            font-size: 16px;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            background: linear-gradient(135deg, #4a9eff, #0066cc);
+            color: white;
+            transition: transform 0.2s;
+        }
+        .btn:hover { transform: scale(1.05); }
+        .controls { font-size: 11px; color: #8fa8c8; line-height: 1.8; }
+        kbd {
+            background: rgba(74,158,255,0.2);
+            padding: 2px 6px;
+            border-radius: 3px;
+        }
+        .overlay {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .overlay.hidden { display: none; }
+        .modal {
+            background: #1a1a2e;
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            border: 2px solid #4a9eff;
+            max-width: 350px;
+        }
+        .modal h2 { color: #4a9eff; margin-bottom: 15px; }
+        .modal-stat {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        .pause-text {
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 28px;
+            font-weight: bold;
+            color: #4a9eff;
+            text-shadow: 0 0 10px #4a9eff;
+        }
+        .theme-btns { display: flex; gap: 8px; }
+        .theme-btn {
+            width: 28px; height: 28px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            cursor: pointer;
+        }
+        .theme-btn.active { border-color: #fff; }
+        .theme-classic { background: linear-gradient(135deg, #ff6b6b, #feca57); }
+        .theme-neon { background: linear-gradient(135deg, #00ff88, #00d4ff); }
+        .theme-pastel { background: linear-gradient(135deg, #a29bfe, #fd79a8); }
+        .toggle {
+            width: 44px; height: 24px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 12px;
+            cursor: pointer;
+            position: relative;
+        }
+        .toggle.active { background: #4a9eff; }
+        .toggle::after {
+            content: '';
+            position: absolute;
+            top: 2px; left: 2px;
+            width: 20px; height: 20px;
+            background: #fff;
+            border-radius: 50%;
+            transition: transform 0.2s;
+        }
+        .toggle.active::after { transform: translateX(20px); }
+        .setting-row { display: flex; justify-content: space-between; align-items: center; margin: 8px 0; }
+        select {
+            background: rgba(255,255,255,0.1);
+            color: #fff;
+            border: 1px solid #4a9eff;
+            padding: 4px 8px;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="game-area">
+            <canvas id="gameCanvas" width="300" height="600"></canvas>
+            <div class="pause-text hidden" id="pauseText">暂停中</div>
+        </div>
+        <div class="side-panel">
+            <div class="panel">
+                <div class="panel-title">得分</div>
+                <div class="panel-value" id="score">0</div>
+            </div>
+            <div class="panel">
+                <div class="panel-title">最高分</div>
+                <div class="panel-value" id="highScore">0</div>
+            </div>
+            <div class="panel">
+                <div class="panel-title">时间</div>
+                <div class="panel-value" id="time">00:00</div>
+            </div>
+            <div class="panel">
+                <div class="panel-title">下一个</div>
+                <canvas id="nextCanvas" width="100" height="100"></canvas>
+            </div>
+            <div class="panel">
+                <div class="panel-title">主题</div>
+                <div class="theme-btns">
+                    <div class="theme-btn theme-classic active" data-theme="classic"></div>
+                    <div class="theme-btn theme-neon" data-theme="neon"></div>
+                    <div class="theme-btn theme-pastel" data-theme="pastel"></div>
+                </div>
+            </div>
+            <div class="panel">
+                <div class="panel-title">设置</div>
+                <div class="setting-row">
+                    <span>音效</span>
+                    <div class="toggle active" id="soundToggle"></div>
+                </div>
+                <div class="setting-row">
+                    <span>旋转键</span>
+                    <select id="rotateKey">
+                        <option value="ArrowUp">↑ 键</option>
+                        <option value="KeyZ">Z 键</option>
+                        <option value="KeyX">X 键</option>
+                    </select>
+                </div>
+            </div>
+            <div class="panel">
+                <div class="panel-title">操作</div>
+                <div class="controls">
+                    <div><kbd>←</kbd><kbd>→</kbd> 移动</div>
+                    <div><kbd>↓</kbd> 加速</div>
+                    <div><kbd>↑</kbd>/<kbd>Z</kbd>/<kbd>X</kbd> 旋转</div>
+                    <div><kbd>空格</kbd> 落底</div>
+                    <div><kbd>ESC</kbd> 暂停</div>
+                </div>
+            </div>
+            <button class="btn" id="startBtn">开始游戏</button>
+        </div>
+    </div>
+
+    <div class="overlay hidden" id="gameOverModal">
+        <div class="modal">
+            <h2>游戏结束</h2>
+            <div class="modal-stat"><span>得分</span><span id="finalScore">0</span></div>
+            <div class="modal-stat"><span>最高分</span><span id="finalHigh">0</span></div>
+            <div class="modal-stat"><span>消行</span><span id="finalLines">0</span></div>
+            <div class="modal-stat"><span>时间</span><span id="finalTime">00:00</span></div>
+            <button class="btn" id="restartBtn" style="margin-top:15px">再来一局</button>
+        </div>
+    </div>
+
+    <div class="overlay" id="helpModal">
+        <div class="modal">
+            <h2>俄罗斯方块</h2>
+            <div class="controls" style="text-align:left; margin:15px 0">
+                <p style="margin-bottom:10px">消除满行获得分数！</p>
+                <div><kbd>←</kbd><kbd>→</kbd> 左右移动</div>
+                <div><kbd>↓</kbd> 加速下落</div>
+                <div><kbd>↑</kbd>/<kbd>Z</kbd>/<kbd>X</kbd> 旋转</div>
+                <div><kbd>空格</kbd> 直接落底</div>
+                <div><kbd>ESC</kbd> 暂停/继续</div>
+            </div>
+            <button class="btn" id="closeHelpBtn">开始游戏</button>
+        </div>
+    </div>
+
+    <script>
+const COLS = 10, ROWS = 20, SIZE = 30;
+const COLORS = {
+    classic: { I:'#00f0f0', O:'#f0f000', T:'#a000f0', S:'#00f000', Z:'#f00000', J:'#0000f0', L:'#f0a000' },
+    neon: { I:'#00ff88', O:'#ffff00', T:'#ff00ff', S:'#00ff00', Z:'#ff0066', J:'#0066ff', L:'#ff9900' },
+    pastel: { I:'#a8e6cf', O:'#ffd3b6', T:'#dcedc1', S:'#ffaaa5', Z:'#ff8b94', J:'#a8d8ea', L:'#aa96da' }
+};
+const SHAPES = {
+    I: [[1,1,1,1]],
+    O: [[1,1],[1,1]],
+    T: [[0,1,0],[1,1,1]],
+    S: [[0,1,1],[1,1,0]],
+    Z: [[1,1,0],[0,1,1]],
+    J: [[1,0,0],[1,1,1]],
+    L: [[0,0,1],[1,1,1]]
+};
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const nextCanvas = document.getElementById('nextCanvas');
+const nextCtx = nextCanvas.getContext('2d');
+
+let board = [], piece = null, nextPiece = null;
+let score = 0, highScore = parseInt(localStorage.getItem('tetrisHigh')) || 0;
+let lines = 0, gameTime = 0, playing = false, paused = false;
+let dropTime = 1000, lastDrop = 0, loop = null, timer = null;
+let theme = localStorage.getItem('tetrisTheme') || 'classic';
+let soundOn = localStorage.getItem('tetrisSound') !== 'false';
+let rotateKey = localStorage.getItem('tetrisRotate') || 'ArrowUp';
+let audioCtx = null;
+
+document.getElementById('highScore').textContent = highScore;
+document.querySelectorAll('.theme-btn').forEach(b => b.classList.toggle('active', b.dataset.theme === theme));
+document.getElementById('soundToggle').classList.toggle('active', soundOn);
+document.getElementById('rotateKey').value = rotateKey;
+
+if (localStorage.getItem('tetrisPlayed')) {
+    document.getElementById('helpModal').classList.add('hidden');
+}
+
+function playSound(freq, dur) {
+    if (!soundOn) return;
+    try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+    } catch(e) {}
+}
+
+function init() {
+    board = Array(ROWS).fill(null).map(() => Array(COLS).fill(0));
+    score = 0; lines = 0; gameTime = 0; dropTime = 1000;
+    piece = null; nextPiece = null;
+    updateUI();
+}
+
+function createPiece(type) {
+    return { type, shape: SHAPES[type].map(r => [...r]), x: 3, y: 0 };
+}
+
+function randomType() {
+    return Object.keys(SHAPES)[Math.floor(Math.random() * 7)];
+}
+
+function spawn() {
+    if (!nextPiece) nextPiece = createPiece(randomType());
+    piece = nextPiece;
+    nextPiece = createPiece(randomType());
+    piece.x = Math.floor((COLS - piece.shape[0].length) / 2);
+    piece.y = 0;
+    renderNext();
+    return !collision(piece.x, piece.y, piece.shape);
+}
+
+function collision(x, y, shape) {
+    for (let r = 0; r < shape.length; r++) {
+        for (let c = 0; c < shape[r].length; c++) {
+            if (shape[r][c]) {
+                let nx = x + c, ny = y + r;
+                if (nx < 0 || nx >= COLS || ny >= ROWS) return true;
+                if (ny >= 0 && board[ny][nx]) return true;
+            }
+        }
+    }
+    return false;
+}
+
+function move(dx, dy) {
+    if (!collision(piece.x + dx, piece.y + dy, piece.shape)) {
+        piece.x += dx; piece.y += dy;
+        if (dx) playSound(200, 0.05);
+        render();
+        return true;
+    }
+    return false;
+}
+
+function rotate() {
+    let rotated = piece.shape[0].map((_, i) => piece.shape.map(r => r[i]).reverse());
+    if (!collision(piece.x, piece.y, rotated)) {
+        piece.shape = rotated;
+        playSound(300, 0.08);
+        render();
+    }
+}
+
+function hardDrop() {
+    let d = 0;
+    while (move(0, 1)) d++;
+    score += d * 2;
+    lock();
+    clearLines();
+    if (!spawn()) gameOver();
+    updateUI();
+    playSound(150, 0.1);
+}
+
+function lock() {
+    piece.shape.forEach((row, r) => {
+        row.forEach((cell, c) => {
+            if (cell && piece.y + r >= 0) {
+                board[piece.y + r][piece.x + c] = piece.type;
+            }
+        });
+    });
+}
+
+function clearLines() {
+    let cleared = 0;
+    for (let r = ROWS - 1; r >= 0; r--) {
+        if (board[r].every(c => c)) {
+            board.splice(r, 1);
+            board.unshift(Array(COLS).fill(0));
+            cleared++; r++;
+        }
+    }
+    if (cleared) {
+        score += [0, 100, 300, 500, 800][cleared];
+        lines += cleared;
+        playSound(cleared === 4 ? 800 : 500, 0.15);
+        if (score >= 3000) dropTime = 500;
+        else if (score >= 2000) dropTime = 600;
+        else if (score >= 1000) dropTime = 800;
+    }
+}
+
+function updateUI() {
+    document.getElementById('score').textContent = score;
+    if (score > highScore) {
+        highScore = score;
+        localStorage.setItem('tetrisHigh', highScore);
+        document.getElementById('highScore').textContent = highScore;
+    }
+}
+
+function updateTime() {
+    let m = Math.floor(gameTime / 60), s = gameTime % 60;
+    document.getElementById('time').textContent = 
+        m.toString().padStart(2, '0') + ':' + s.toString().padStart(2, '0');
+}
+
+function render() {
+    ctx.fillStyle = '#0a0a1a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    ctx.strokeStyle = 'rgba(74,158,255,0.1)';
+    for (let i = 0; i <= COLS; i++) {
+        ctx.beginPath(); ctx.moveTo(i * SIZE, 0); ctx.lineTo(i * SIZE, ROWS * SIZE); ctx.stroke();
+    }
+    for (let i = 0; i <= ROWS; i++) {
+        ctx.beginPath(); ctx.moveTo(0, i * SIZE); ctx.lineTo(COLS * SIZE, i * SIZE); ctx.stroke();
+    }
+    
+    board.forEach((row, r) => {
+        row.forEach((cell, c) => {
+            if (cell) drawBlock(c, r, cell);
+        });
+    });
+    
+    if (piece) {
+        piece.shape.forEach((row, r) => {
+            row.forEach((cell, c) => {
+                if (cell) drawBlock(piece.x + c, piece.y + r, piece.type);
+            });
+        });
+    }
+}
+
+function drawBlock(x, y, type) {
+    ctx.fillStyle = COLORS[theme][type];
+    ctx.fillRect(x * SIZE + 1, y * SIZE + 1, SIZE - 2, SIZE - 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.strokeRect(x * SIZE + 2, y * SIZE + 2, SIZE - 4, SIZE - 4);
+}
+
+function renderNext() {
+    nextCtx.fillStyle = '#0a0a1a';
+    nextCtx.fillRect(0, 0, nextCanvas.width, nextCanvas.height);
+    if (!nextPiece) return;
+    let bs = 22, ox = (nextCanvas.width - nextPiece.shape[0].length * bs) / 2;
+    let oy = (nextCanvas.height - nextPiece.shape.length * bs) / 2;
+    nextPiece.shape.forEach((row, r) => {
+        row.forEach((cell, c) => {
+            if (cell) {
+                nextCtx.fillStyle = COLORS[theme][nextPiece.type];
+                nextCtx.fillRect(ox + c * bs + 1, oy + r * bs + 1, bs - 2, bs - 2);
+            }
+        });
+    });
+}
+
+function start() {
+    init();
+    playing = true; paused = false;
+    spawn();
+    lastDrop = performance.now();
+    document.getElementById('startBtn').textContent = '暂停';
+    document.getElementById('pauseText').classList.add('hidden');
+    timer = setInterval(() => { gameTime++; updateTime(); }, 1000);
+    gameLoop();
+}
+
+function gameLoop() {
+    if (!playing || paused) return;
+    let now = performance.now();
+    if (now - lastDrop >= dropTime) {
+        if (!move(0, 1)) {
+            lock();
+            clearLines();
+            if (!spawn()) { gameOver(); return; }
+        }
+        lastDrop = now;
+    }
+    render();
+    loop = requestAnimationFrame(gameLoop);
+}
+
+function togglePause() {
+    if (!playing) return;
+    paused = !paused;
+    document.getElementById('pauseText').classList.toggle('hidden', !paused);
+    document.getElementById('startBtn').textContent = paused ? '继续' : '暂停';
+    if (!paused) { lastDrop = performance.now(); gameLoop(); }
+}
+
+function gameOver() {
+    playing = false;
+    cancelAnimationFrame(loop);
+    clearInterval(timer);
+    playSound(100, 0.5);
+    document.getElementById('finalScore').textContent = score;
+    document.getElementById('finalHigh').textContent = highScore;
+    document.getElementById('finalLines').textContent = lines;
+    document.getElementById('finalTime').textContent = document.getElementById('time').textContent;
+    document.getElementById('gameOverModal').classList.remove('hidden');
+    document.getElementById('startBtn').textContent = '开始游戏';
+}
+
+document.getElementById('startBtn').onclick = () => {
+    if (!playing) start();
+    else togglePause();
+};
+
+document.getElementById('restartBtn').onclick = () => {
+    document.getElementById('gameOverModal').classList.add('hidden');
+    start();
+};
+
+document.getElementById('closeHelpBtn').onclick = () => {
+    localStorage.setItem('tetrisPlayed', '1');
+    document.getElementById('helpModal').classList.add('hidden');
+    start();
+};
+
+document.querySelectorAll('.theme-btn').forEach(b => {
+    b.onclick = () => {
+        document.querySelectorAll('.theme-btn').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        theme = b.dataset.theme;
+        localStorage.setItem('tetrisTheme', theme);
+        render(); renderNext();
+    };
+});
+
+document.getElementById('soundToggle').onclick = function() {
+    this.classList.toggle('active');
+    soundOn = this.classList.contains('active');
+    localStorage.setItem('tetrisSound', soundOn);
+};
+
+document.getElementById('rotateKey').onchange = function() {
+    rotateKey = this.value;
+    localStorage.setItem('tetrisRotate', rotateKey);
+};
+
+document.onkeydown = e => {
+    if (e.code === 'Escape' && playing) { togglePause(); return; }
+    if (!playing || paused) return;
+    let actions = {
+        'ArrowLeft': () => move(-1, 0),
+        'ArrowRight': () => move(1, 0),
+        'ArrowDown': () => move(0, 1),
+        'Space': () => hardDrop(),
+        [rotateKey]: () => rotate()
+    };
+    if (actions[e.code]) { e.preventDefault(); actions[e.code](); }
+};
+
+render();
+    </script>
+</body>
+</html>
